@@ -12,19 +12,50 @@
           <form class="focus-idea-form" @submit.prevent="handleInlineIdea">
             <input v-model="inlineIdeaText" type="text" required class="task-input"
               placeholder="Tulis pikiran, lalu Enter" />
-            <select v-model="inlineIdeaTag" class="task-input">
-              <option value="ide_kreatif">Ide</option>
-              <option value="urusan_mendadak">Urusan</option>
-              <option value="riset_nanti">Cari</option>
-              <option value="refleksi">Refleksi</option>
+            <select v-model="inlineIdeaTaskId" class="task-input max-w-[150px] truncate" aria-label="Pilih tugas">
+              <option :value="null">{{ GENERAL_IDEA_LABEL }}</option>
+              <option v-for="t in ideaTaskOptions" :key="t.id" :value="t.id">
+                {{ t.completed ? `✓ ${t.title}` : t.title }}
+              </option>
             </select>
             <button type="submit" class="dash-btn dash-btn--primary">Parkir</button>
           </form>
+          <div v-if="state.ideas.length > 0" class="flex flex-wrap gap-1.5 mt-3">
+            <button
+              type="button"
+              class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer"
+              :class="ideaFilter === 'all'
+                ? 'bg-mocha-800 text-softwhite border-mocha-800'
+                : 'bg-warmcream-50 text-mocha-700 border-warmcream-300 hover:bg-warmcream-100'"
+              @click="ideaFilter = 'all'"
+            >
+              Semua ({{ state.ideas.length }})
+            </button>
+            <button
+              v-for="g in usedIdeaGroups"
+              :key="g.key"
+              type="button"
+              class="px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer max-w-[160px] truncate"
+              :class="ideaFilter === g.key
+                ? 'bg-mocha-800 text-softwhite border-mocha-800'
+                : 'bg-warmcream-50 text-mocha-700 border-warmcream-300 hover:bg-warmcream-100'"
+              :title="g.label"
+              @click="ideaFilter = g.key"
+            >
+              {{ g.label }} ({{ g.count }})
+            </button>
+          </div>
           <div class="focus-ideas space-y-2 mt-3">
-            <div v-for="idea in state.ideas" :key="idea.id"
-              class="text-xs p-2.5 rounded-xl bg-warmcream-50 border border-warmcream-200">
-              {{ idea.text }}
+            <div v-for="idea in filteredIdeas" :key="idea.id"
+              class="text-xs p-2.5 rounded-xl bg-warmcream-50 border border-warmcream-200 flex items-start justify-between gap-2">
+              <span class="min-w-0 break-words">{{ idea.text }}</span>
+              <span class="shrink-0 max-w-[130px] truncate px-2 py-0.5 rounded-full bg-warmcream-200 text-mocha-800 text-[10px] font-semibold" :title="ideaTaskLabel(idea)">
+                {{ ideaTaskLabel(idea) }}
+              </span>
             </div>
+            <p v-if="filteredIdeas.length === 0" class="text-xs text-mocha-500 text-center py-4">
+              Belum ada ide pada pilihan ini.
+            </p>
           </div>
         </div>
       </div>
@@ -176,17 +207,70 @@
 </style>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import BasePanel from '../components/ui/BasePanel.vue'
 import BaseIcon from '../components/ui/BaseIcon.vue'
 import { POMODORO_SECONDS, useFocusTimer } from '../composables/useFocusTimer'
-import { TASK_STATUS_LABEL, formatMinutes, formatWhen, nowTime, toDateKey, useAppState } from '../composables/useAppState'
+import { GENERAL_IDEA_KEY, GENERAL_IDEA_LABEL, TASK_STATUS_LABEL, formatMinutes, formatWhen, useAppState } from '../composables/useAppState'
 
 const { start, stop } = useFocusTimer()
-const { state, pendingTasks, focusMinutesToday, taskTitle, sessionTaskStatus } = useAppState()
+const { state, pendingTasks, focusMinutesToday, ideaTaskOptions, ideaGroupKey, ideaTaskLabel, taskTitle, sessionTaskStatus, addIdea } = useAppState()
 
 const inlineIdeaText = ref('')
-const inlineIdeaTag = ref('ide_kreatif')
+const inlineIdeaTaskId = ref(null)
+const ideaFilter = ref('all')
+
+const usedIdeaGroups = computed(() => {
+  const buckets = new Map()
+  for (const idea of state.ideas) {
+    const key = ideaGroupKey(idea)
+    if (!buckets.has(key)) {
+      buckets.set(key, { key, label: ideaTaskLabel(idea), count: 0 })
+    }
+    buckets.get(key).count += 1
+  }
+
+  const ordered = []
+  const seen = new Set()
+  for (const t of ideaTaskOptions.value) {
+    const k = String(t.id)
+    if (buckets.has(k)) {
+      ordered.push(buckets.get(k))
+      seen.add(k)
+    }
+  }
+  for (const [k, group] of buckets.entries()) {
+    if (k !== GENERAL_IDEA_KEY && !seen.has(k)) {
+      ordered.push(group)
+      seen.add(k)
+    }
+  }
+  if (buckets.has(GENERAL_IDEA_KEY)) {
+    ordered.push(buckets.get(GENERAL_IDEA_KEY))
+  }
+  return ordered
+})
+
+const filteredIdeas = computed(() =>
+  ideaFilter.value === 'all'
+    ? state.ideas
+    : state.ideas.filter((idea) => ideaGroupKey(idea) === ideaFilter.value)
+)
+
+watch(
+  () => [state.timer.selectedTaskId, state.tasks.length],
+  ([selectedId]) => {
+    const task = state.tasks.find((t) => t.id === selectedId)
+    inlineIdeaTaskId.value = task ? task.id : null
+  },
+  { immediate: true }
+)
+
+watch(usedIdeaGroups, (used) => {
+  if (ideaFilter.value !== 'all' && !used.some((g) => g.key === ideaFilter.value)) {
+    ideaFilter.value = 'all'
+  }
+})
 
 const elapsedSeconds = computed(() => {
   if (typeof state.timer.elapsed === 'number') {
@@ -217,13 +301,7 @@ const dashOffset = computed(() => {
 function handleInlineIdea() {
   const text = inlineIdeaText.value.trim()
   if (!text) return
-  state.ideas.unshift({
-    id: Date.now(),
-    text,
-    tag: inlineIdeaTag.value,
-    date: toDateKey(),
-    time: nowTime()
-  })
+  addIdea({ text, tag: 'ide_kreatif', taskId: inlineIdeaTaskId.value })
   inlineIdeaText.value = ''
   if (state.timer.isRunning) {
     state.timer.distractions += 1

@@ -6,7 +6,11 @@
       ← Kembali ke AI Insight
     </RouterLink>
 
-    <div v-if="!evaluation" class="p-6 rounded-3xl bg-warmcream-50 border border-warmcream-200 text-sm text-mocha-600 text-center">
+    <div v-if="!evaluation && state.syncStatus === 'loading'" class="p-6 rounded-3xl bg-warmcream-50 border border-warmcream-200 text-sm text-mocha-600 text-center">
+      Memuat riwayat evaluasi...
+    </div>
+
+    <div v-else-if="!evaluation" class="p-6 rounded-3xl bg-warmcream-50 border border-warmcream-200 text-sm text-mocha-600 text-center">
       Riwayat evaluasi tidak ditemukan.
     </div>
 
@@ -88,7 +92,7 @@ import { useRoute } from 'vue-router'
 import { formatWhen, nowTime, useAppState } from '../composables/useAppState'
 
 const route = useRoute()
-const { state } = useAppState()
+const { state, appendAiMessage } = useAppState()
 
 const evaluation = computed(() => state.aiEvaluations.find((ev) => String(ev.id) === String(route.params.id)))
 const messages = computed(() => evaluation.value?.messages ?? [])
@@ -134,8 +138,7 @@ function sendMessage() {
   const text = draft.value.trim()
   const ev = evaluation.value
   if (!text || !ev || loading.value) return
-  if (!Array.isArray(ev.messages)) ev.messages = []
-  ev.messages.push({ role: 'user', text, time: nowTime() })
+  appendAiMessage(ev.id, { role: 'user', text, time: nowTime() })
   draft.value = ''
   requestReply()
 }
@@ -143,6 +146,8 @@ function sendMessage() {
 async function requestReply() {
   const ev = evaluation.value
   if (!ev || loading.value) return
+  const evalId = ev.id
+  const uid = state.uid
   const request = new AbortController()
   const timeoutId = setTimeout(() => request.abort(), 50_000)
   activeRequest.value = request
@@ -170,8 +175,8 @@ async function requestReply() {
     if (!response.ok || typeof result?.reply !== 'string') {
       throw new Error(result?.error || 'Gemini belum bisa menjawab. Coba lagi sebentar lagi.')
     }
-    if (activeRequest.value !== request) return
-    ev.messages.push({ role: 'model', text: result.reply.trim(), time: nowTime() })
+    if (activeRequest.value !== request || state.uid !== uid) return
+    appendAiMessage(evalId, { role: 'model', text: result.reply.trim(), time: nowTime() })
   } catch (error) {
     if (activeRequest.value !== request) return
     errorMessage.value = request.signal.aborted

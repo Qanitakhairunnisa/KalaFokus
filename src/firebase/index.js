@@ -1,1 +1,1 @@
-export { auth, default } from './firebase'
+export { auth, db, default } from './firebase'

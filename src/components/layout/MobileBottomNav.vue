@@ -8,7 +8,7 @@ const navItems = [
   { name: 'Home', path: '/' },
   { name: 'Fokus', path: '/focus' },
   { name: 'Tugas', path: '/tasks' },
-  { name: 'Brainfall', path: '/brainfall' },
+  { name: 'BrainFall', path: '/brainfall' },
   { name: 'AI', path: '/ai-insight' }
 ]
 </script>

@@ -82,9 +82,17 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import BaseIcon from '../components/ui/BaseIcon.vue'
-import { TASK_STATUS_LABEL, formatWhen, nowTime, toDateKey, useAppState } from '../composables/useAppState'
+import {
+  TASK_STATUS_LABEL,
+  brainfallAftereffectLabel,
+  brainfallTriggerLabel,
+  formatWhen,
+  nowTime,
+  toDateKey,
+  useAppState
+} from '../composables/useAppState'
 
-const { state, taskTitle, sessionTaskStatus } = useAppState()
+const { state, taskTitle, sessionTaskStatus, addAiEvaluation } = useAppState()
 const latestEval = computed(() => state.aiEvaluations[0])
 const errorMessage = ref('')
 const activeRequest = shallowRef(null)
@@ -136,13 +144,39 @@ function collectStats(at) {
       taskStatus: TASK_STATUS_LABEL[sessionTaskStatus(s)],
       mood: s.mood || '',
       note: String(s.note || '').slice(0, 300)
+    })),
+    // Riwayat konsumsi video pendek beserta pemicu dan efek kognitifnya
+    recentBrainfallLogs: state.brainfallLogs.slice(0, 10).map((l) => ({
+      when: formatWhen(l),
+      platform: l.platform || 'Quick Log Reels',
+      minutes: Number(l.duration) || 0,
+      trigger: brainfallTriggerLabel(l.trigger),
+      aftereffect: brainfallAftereffectLabel(l.aftereffect)
     }))
   }
 }
 
 function hasData(stats) {
   return stats.sessionCount > 0 || stats.brainfallCount > 0 ||
-    stats.ideasToday > 0 || stats.pendingTasks > 0 || stats.recentSessions.length > 0
+    stats.ideasToday > 0 || stats.pendingTasks > 0 ||
+    stats.recentSessions.length > 0 || stats.recentBrainfallLogs.length > 0
+}
+
+function mostFrequent(values) {
+  const counts = new Map()
+  for (const v of values) {
+    if (!v || v === '-') continue
+    counts.set(v, (counts.get(v) || 0) + 1)
+  }
+  let top = ''
+  let max = 0
+  for (const [val, count] of counts.entries()) {
+    if (count > max) {
+      top = val
+      max = count
+    }
+  }
+  return top
 }
 
 function localEvaluation(stats) {
@@ -154,6 +188,14 @@ function localEvaluation(stats) {
     }
   }
 
+  const todayBrainfalls = (stats.recentBrainfallLogs || []).filter((l) => l.when?.startsWith('Hari ini'))
+  const topTrigger = mostFrequent(todayBrainfalls.map((l) => l.trigger))
+  const topAftereffect = mostFrequent(todayBrainfalls.map((l) => l.aftereffect))
+  const brainfallDetail = [
+    topTrigger ? `paling sering dipicu "${topTrigger}"` : '',
+    topAftereffect ? `dengan efek "${topAftereffect}"` : ''
+  ].filter(Boolean).join(' ')
+
   const summary = [
     stats.sessionCount
       ? `Fokus ${stats.focusMinutes} dari target ${stats.focusTarget} menit dalam ${stats.sessionCount} sesi.`
@@ -162,7 +204,7 @@ function localEvaluation(stats) {
       ? `Sesi terakhir (${stats.recentSessions[0].when}) pada "${stats.recentSessions[0].task}" — status: ${stats.recentSessions[0].taskStatus}${stats.recentSessions[0].note ? `, catatan: "${stats.recentSessions[0].note}"` : ''}.`
       : '',
     stats.brainfallCount
-      ? `BrainFall mencatat ${stats.reelsMinutes} menit (batas ${stats.reelsLimit} menit).`
+      ? `BrainFall mencatat ${stats.reelsMinutes} menit (batas ${stats.reelsLimit} menit)${brainfallDetail ? `, ${brainfallDetail}` : ''}.`
       : 'Belum ada durasi BrainFall yang tercatat hari ini.',
     `Ada ${stats.ideasToday} ide dan ${stats.pendingTasks} tugas aktif. ${stats.overdueTasks} tugas sudah lewat tenggat.`
   ].filter(Boolean).join(' ')
@@ -171,7 +213,9 @@ function localEvaluation(stats) {
     return {
       status: 'Batas BrainFall tercapai',
       summary,
-      recommendation: 'Ambil jeda tanpa layar sebelum sesi fokus berikutnya.'
+      recommendation: topTrigger
+        ? `Ambil jeda tanpa layar selama 60 detik sebelum kembali fokus, dan antisipasi pemicu "${topTrigger}".`
+        : 'Ambil jeda tanpa layar sebelum sesi fokus berikutnya.'
     }
   }
   if (stats.tiredSessions >= 2) {
@@ -261,14 +305,15 @@ async function generateEvaluation() {
     }
 
     if (activeRequest.value !== request || state.uid !== uid) return
-    state.aiEvaluations.unshift({
+    addAiEvaluation({
       id: at.getTime(),
       date: toDateKey(at),
       time: nowTime(at),
       source,
       ...evaluation,
       stats,
-      messages: []
+      messages: [],
+      createdAt: at.getTime()
     })
   } catch {
     if (activeRequest.value === request) errorMessage.value = 'Evaluasi gagal disusun. Coba lagi.'

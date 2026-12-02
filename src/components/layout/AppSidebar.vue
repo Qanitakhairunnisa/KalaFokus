@@ -1,7 +1,9 @@
 <script setup>
-import { computed, reactive } from 'vue'
+import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useAppState } from '../../composables/useAppState'
 import { useAuth } from '../../composables/useAuth'
+import { useBrainfallTimer } from '../../composables/useBrainfallTimer'
 import { useFocusTimer } from '../../composables/useFocusTimer'
 
 const route = useRoute()
@@ -9,19 +11,18 @@ const isActive = (path) => route.path === path || (path !== '/' && route.path.st
 const router = useRouter()
 const { logout: authLogout } = useAuth()
 const { cancel: cancelTimer } = useFocusTimer()
+const { cancel: cancelBrainfallTimer } = useBrainfallTimer()
+const { state: appState } = useAppState()
 
-const appState = window.__kalafokus || reactive({
-  isIdeaDrawerOpen: false,
-  isDetoxModalOpen: false,
-  timer: { isRunning: false, remaining: 1500 }
-})
-
-const formattedTimer = computed(() => {
-  const s = Math.max(0, Number(appState.timer?.remaining) || 0)
+function formatSec(total) {
+  const s = Math.max(0, Number(total) || 0)
   const m = String(Math.floor(s / 60)).padStart(2, '0')
   const sec = String(s % 60).padStart(2, '0')
   return `${m}:${sec}`
-})
+}
+
+const formattedTimer = computed(() => formatSec(appState.timer?.remaining))
+const formattedBrainfallTimer = computed(() => formatSec(appState.brainfallTimer?.remaining))
 
 const navItems = [
   { name: 'Dashboard', path: '/', viewKey: 'dashboard' },
@@ -33,6 +34,7 @@ const navItems = [
 
 async function handleLogout() {
   cancelTimer()
+  cancelBrainfallTimer()
   await authLogout()
   router.replace({ name: 'auth' })
 }
@@ -64,6 +66,11 @@ async function handleLogout() {
           <span v-if="item.path === '/focus' && appState.timer?.isRunning"
             class="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-mono">
             {{ formattedTimer }}
+          </span>
+          <span v-else-if="item.path === '/brainfall' && (appState.brainfallTimer?.isRunning || appState.brainfallTimer?.isPaused)"
+            class="text-xs px-2 py-0.5 rounded-full font-mono"
+            :class="appState.brainfallTimer?.isRunning ? 'bg-terracotta-500/25 text-terracotta-100' : 'bg-warmcream-200/20 text-warmcream-200'">
+            {{ formattedBrainfallTimer }}
           </span>
         </RouterLink>
       </nav>

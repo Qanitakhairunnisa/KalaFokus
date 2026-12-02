@@ -1,7 +1,7 @@
 // src/composables/useFocusTimer.js
 // Logika timer Pomodoro dibuat global (bukan di FocusView) supaya timer tetap jalan
 // dan pop-up "kegiatan selanjutnya" tetap muncul walaupun user sedang di halaman lain.
-import { appState, nowTime, toDateKey } from './useAppState'
+import { appState, nowTime, recordSession, toDateKey } from './useAppState'
 
 export const POMODORO_SECONDS = 25 * 60
 
@@ -29,27 +29,29 @@ function finish(completed) {
   const minutes = Math.round(elapsed / 60)
   const note = (t.note || '').trim()
   const task = appState.tasks.find((x) => x.id === t.selectedTaskId)
-  const title = task?.title || 'Sesi Fokus Mandiri'
+  const taskId = task?.id ?? t.selectedTaskId ?? null
+  const title = task?.title || (t.selectedTaskId ? 'Sesi Fokus' : 'Sesi Fokus Mandiri')
 
   // Sesi dicatat jika minimal 30 detik, atau kalau user menulis catatan sesi
   const recorded = elapsed >= 30 || note.length > 0
   if (recorded) {
     // Kalau selesai karena refresh setelah waktu habis, pakai waktu selesai yang sebenarnya
     const endedAt = completed && t.endsAt ? new Date(Math.min(t.endsAt, Date.now())) : new Date()
-    appState.sessions.unshift({
+    recordSession({
       id: Date.now(),
       date: toDateKey(endedAt),
       time: nowTime(endedAt),
-      taskId: task?.id ?? null,
+      taskId,
       taskTitle: title,
       duration: minutes,
       score: Math.max(70, 100 - (t.distractions || 0) * 5),
       mood: t.mood,
-      note
+      note,
+      createdAt: endedAt.getTime()
     })
   }
 
-  appState.lastSession = { completed, minutes, recorded, note, taskId: task?.id ?? null, taskTitle: title }
+  appState.lastSession = { completed, minutes, recorded, note, taskId, taskTitle: title }
   resetTimer(t)
   appState.isNextTaskModalOpen = true
 }

@@ -13,6 +13,7 @@ const TOTAL_TIMEOUT_MS = 45_000
 
 const MAX_INSIGHT_BYTES = 32 * 1024
 const MAX_RECENT_SESSIONS = 10
+const MAX_RECENT_BRAINFALL = 10
 const MAX_CHAT_BYTES = 64 * 1024
 const MAX_CHAT_MESSAGES = 40
 const MAX_MESSAGE_CHARS = 4000
@@ -77,6 +78,15 @@ function pickStats(stats) {
       note: cleanText(s?.note, 300)
     }))
   }
+  if (Array.isArray(stats.recentBrainfallLogs)) {
+    picked.recentBrainfallLogs = stats.recentBrainfallLogs.slice(0, MAX_RECENT_BRAINFALL).map((l) => ({
+      when: cleanText(l?.when, 40),
+      platform: cleanText(l?.platform, 60),
+      minutes: Number.isFinite(l?.minutes) && l.minutes >= 0 ? l.minutes : 0,
+      trigger: cleanText(l?.trigger, 120),
+      aftereffect: cleanText(l?.aftereffect, 120)
+    }))
+  }
   return picked
 }
 
@@ -119,8 +129,9 @@ async function generateInsight(ctx, stats) {
   const prompt = `Buat refleksi produktivitas singkat dan konkret dalam Bahasa Indonesia.
 Gunakan hanya data yang tersedia. Jumlah catatan nol berarti aktivitas belum tercatat.
 Angka harian (focusMinutes, sessionCount, dst.) hanya untuk hari ini, sedangkan recentSessions berisi riwayat sesi terbaru
-lengkap dengan status tugas (Selesai/Belum selesai) dan catatan terakhir pengguna saat berhenti. Manfaatkan catatan itu
-untuk menilai progres dan menyarankan langkah lanjutan yang spesifik.
+lengkap dengan status tugas (Selesai/Belum selesai) dan catatan terakhir pengguna saat berhenti, dan recentBrainfallLogs berisi
+riwayat konsumsi video pendek lengkap dengan pemicu (trigger) serta efek kognitif setelah menonton (aftereffect). Manfaatkan
+catatan tersebut untuk menilai progres, mengenali pola distraksi, dan menyarankan langkah lanjutan yang spesifik.
 Hindari diagnosis atau kesimpulan kondisi kesehatan mental.
 Kembalikan objek JSON dengan tiga string: status (judul singkat), summary, recommendation.
 Data: ${JSON.stringify(stats)}`

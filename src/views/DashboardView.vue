@@ -16,11 +16,14 @@
     <!-- Pemakaian Reusable StatCard -->
     <div class="dash-stats">
       <StatCard variant="a" icon="hourglass" :value="focusMinutesToday" :unit="`/ ${state.settings?.focusTarget || 120} mnt`"
-        label="Fokus" />
-      <StatCard variant="b" icon="clipboard-list" :value="pendingTasks.length" unit="tugas" label="Antrean" />
-      <StatCard variant="c" icon="message-circle" :value="state.ideas.length" unit="ide" label="Parkir Ide" />
+        label="Fokus" clickable @click="router.push('/focus')" />
+      <StatCard variant="b" icon="clipboard-list" :value="pendingTasks.length" unit="tugas" label="Antrean"
+        clickable @click="router.push('/tasks')" />
+      <StatCard variant="c" icon="message-circle" :value="state.ideas.length" unit="ide" label="Parkir Ide"
+        clickable @click="state.isIdeaDrawerOpen = true" />
       <StatCard variant="d" icon="smartphone" :value="brainfallMinutesToday"
-        :unit="`/ ${state.settings?.reelsLimit || 30} mnt`" label="BrainFall" />
+        :unit="`/ ${state.settings?.reelsLimit || 30} mnt`" label="BrainFall"
+        clickable @click="router.push('/brainfall')" />
     </div>
 
     <div class="dash-grid">
@@ -69,6 +72,7 @@
         </div>
         <ul v-if="state.ideas.length > 0">
           <li v-for="idea in state.ideas.slice(0, 4)" :key="idea.id">
+            <span class="block text-[10px] opacity-70 truncate">{{ ideaTaskLabel(idea) }}</span>
             {{ idea.text }}
           </li>
         </ul>
@@ -122,7 +126,7 @@ import BasePanel from '../components/ui/BasePanel.vue'
 
 const router = useRouter()
 const { state: authState } = useAuth()
-const { state, pendingTasks, focusMinutesToday, brainfallMinutesToday, taskTitle, sessionTaskStatus } = useAppState()
+const { state, pendingTasks, focusMinutesToday, brainfallMinutesToday, ideaTaskLabel, taskTitle, sessionTaskStatus, setActiveTaskId } = useAppState()
 
 const firstName = computed(() => {
   const full = authState.user?.displayName || authState.user?.email?.split('@')[0] || 'Teman'
@@ -140,7 +144,7 @@ const priorityTasks = computed(() =>
 const sessionsToday = computed(() => state.sessions.filter(isToday))
 
 function startFocusOnTask(task) {
-  state.activeTaskId = task.id
+  setActiveTaskId(task.id)
   if (!state.timer.isRunning) state.timer.selectedTaskId = task.id
   router.push('/focus')
 }

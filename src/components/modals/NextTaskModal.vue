@@ -68,7 +68,7 @@ import { formatDeadline, useAppState } from '../../composables/useAppState'
 
 const router = useRouter()
 const { start } = useFocusTimer()
-const { state, taskTitle } = useAppState()
+const { state, taskTitle, toggleTask, setActiveTaskId } = useAppState()
 
 const loadLabel = { high: 'Beban tinggi', medium: 'Beban sedang', low: 'Beban ringan' }
 
@@ -104,10 +104,11 @@ watch(nextTasks, (list) => {
 })
 
 function applyChoices() {
-  if (markLastDone.value && lastTask.value) lastTask.value.completed = true
+  if (markLastDone.value && lastTask.value) toggleTask(lastTask.value.id, true)
   const next = state.tasks.find((t) => t.id === selectedId.value)
-  state.timer.selectedTaskId = next ? next.id : null
-  state.activeTaskId = next ? next.id : null
+  const nextId = next ? next.id : null
+  state.timer.selectedTaskId = nextId
+  setActiveTaskId(nextId)
 }
 
 function close() {

@@ -23,7 +23,10 @@
           </label>
         </div>
         <label class="task-field">Kategori
-          <input v-model="form.category" type="text" class="task-input" />
+          <input v-model="form.category" type="text" list="task-category-options" class="task-input" />
+          <datalist id="task-category-options">
+            <option v-for="cat in categorySuggestions" :key="cat" :value="cat" />
+          </datalist>
         </label>
         <button type="submit" class="dash-btn dash-btn--primary">
           {{ editingId ? 'Simpan Perubahan' : 'Tambahkan' }}
@@ -45,7 +48,12 @@
             :class="{ 'is-editing': editingId === task.id }"
           >
             <label class="flex items-start gap-3 cursor-pointer">
-              <input v-model="task.completed" type="checkbox" class="mt-1" />
+              <input
+                :checked="task.completed"
+                type="checkbox"
+                class="mt-1"
+                @change="toggleTask(task.id, $event.target.checked)"
+              />
               <div>
                 <p class="text-sm font-semibold text-mocha-900" :class="{ 'line-through opacity-50': task.completed }">
                   {{ task.title }}
@@ -73,8 +81,10 @@
 import { ref, reactive, computed } from 'vue'
 import SegmentedControl from '../components/ui/SegmentedControl.vue'
 import BaseIcon from '../components/ui/BaseIcon.vue'
+import { DEFAULT_IDEA_CATEGORY, useAppState } from '../composables/useAppState'
 
-const state = window.__kalafokus || reactive({ tasks: [] })
+const { state, taskCategories, addTask, updateTask, toggleTask, deleteTask: removeTask } = useAppState()
+const categorySuggestions = computed(() => taskCategories.value.filter((c) => c !== DEFAULT_IDEA_CATEGORY))
 
 const activeFilter = ref('all')
 const editingId = ref(null)
@@ -100,11 +110,10 @@ const filteredTasks = computed(() => {
 
 function saveTask() {
   if (editingId.value) {
-    const idx = state.tasks.findIndex((t) => t.id === editingId.value)
-    if (idx !== -1) Object.assign(state.tasks[idx], { ...form })
+    updateTask(editingId.value, { ...form })
     cancelEdit()
   } else {
-    state.tasks.push({ id: Date.now(), ...form, completed: false })
+    addTask({ ...form })
     form.title = ''
   }
 }
@@ -126,6 +135,7 @@ function cancelEdit() {
 }
 
 function deleteTask(id) {
-  state.tasks = state.tasks.filter((t) => t.id !== id)
+  if (editingId.value === id) cancelEdit()
+  removeTask(id)
 }
 </script>

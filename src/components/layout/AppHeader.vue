@@ -1,20 +1,17 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useAppState } from '../../composables/useAppState'
 import { useAuth } from '../../composables/useAuth'
+import { useBrainfallTimer } from '../../composables/useBrainfallTimer'
 import { useFocusTimer } from '../../composables/useFocusTimer'
 
 const route = useRoute()
 const router = useRouter()
 const { state: authState, logout: authLogout } = useAuth()
 const { cancel: cancelTimer } = useFocusTimer()
-
-const appState = window.__kalafokus || reactive({
-  isIdeaDrawerOpen: false,
-  isDetoxModalOpen: false,
-  ideas: [],
-  timer: { isRunning: false, duration: 1500, remaining: 1500, intervalId: null }
-})
+const { cancel: cancelBrainfallTimer } = useBrainfallTimer()
+const { state: appState } = useAppState()
 
 const userName = computed(
   () => authState.user?.displayName || authState.user?.email?.split('@')[0] || 'Pengguna'
@@ -67,6 +64,7 @@ function openDetox() {
 async function handleLogout() {
   isMenuOpen.value = false
   cancelTimer()
+  cancelBrainfallTimer()
   await authLogout()
   router.replace({ name: 'auth' })
 }
